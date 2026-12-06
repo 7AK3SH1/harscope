@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "harscope"
+version = "1.0.0"
+description = "Offline HAR 1.2 Network Waterfall Debugger, Secret Sanitizer, Release Regression Differ & API Trace Studio."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.9"
+authors = [
+    { name = "Mohamed S. Sissoko" }
+]
+dependencies = []
+
+[project.scripts]
+harscope = "scripts.harscope:main"

@@ -1,0 +1,2 @@
+# HARScope uses the Python 3.9+ standard library exclusively.
+# No third-party packages are required at runtime or for testing.
