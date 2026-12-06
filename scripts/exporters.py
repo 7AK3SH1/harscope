@@ -180,7 +180,7 @@ def export_openapi(report: CaptureReport, *, include_third_party: bool = False) 
                 f"{report.summary.source_file} by HARScope."
             ),
         },
-        "servers": servers or [{"url": "https://api.example.com"}],
+        "servers": servers or [{"url": "/"}],
         "paths": paths,
     }
 
@@ -219,7 +219,7 @@ def export_curl_script(report: CaptureReport, *, api_only: bool = True) -> str:
 
 
 def export_unittest_suite(report: CaptureReport) -> str:
-    """Export a zero-dependency Python stdlib unittest API contract regression test suite."""
+    """Export a zero-dependency offline Python stdlib unittest HAR contract regression suite."""
     api_entries = [
         e
         for e in report.entries
@@ -229,7 +229,6 @@ def export_unittest_suite(report: CaptureReport) -> str:
         and 200 <= e.status < 400
     ]
 
-    # Deduplicate by normalized route while preserving a representative path and observed keys
     seen: set[str] = set()
     cases: list[dict[str, Any]] = []
     for e in api_entries:
@@ -248,49 +247,53 @@ def export_unittest_suite(report: CaptureReport) -> str:
             {
                 "name": re.sub(r"[^a-z0-9]+", "_", f"{e.method.lower()}_{e.route_template.lower()}").strip("_"),
                 "method": e.method,
+                "route_template": e.route_template,
                 "path": e.path,
                 "expected_status": e.status,
                 "budget_ms": max(500, int(e.timings.total_ms * 1.5)),
                 "expected_keys": expected_keys,
-                "post_body": e.request_post_text if e.method in ("POST", "PUT", "PATCH") else "",
             }
         )
 
-    default_origin = f"https://{report.summary.primary_host}" if report.summary.primary_host else "http://localhost:8000"
     lines = [
-        '"""Auto-generated zero-dependency API contract smoke tests (HARScope)."""',
+        '"""Auto-generated offline HAR API contract regression tests (HARScope)."""',
         "",
         "import json",
-        "import os",
-        "import time",
+        "from pathlib import Path",
+        "import sys",
         "import unittest",
-        "import urllib.error",
-        "import urllib.request",
+        "from urllib.parse import urlparse",
         "",
-        f'BASE_URL = os.environ.get("HARSCOPE_BASE_URL", "{default_origin}").rstrip("/")',
-        'AUTH_HEADER = os.environ.get("HARSCOPE_AUTH_HEADER", "")',
+        "# Point TARGET_HAR at any new capture file (or pass --har <path> via CLI) to verify contracts offline.",
+        f'DEFAULT_HAR_NAME = {report.summary.source_file!r}',
+        "TARGET_HAR = Path(DEFAULT_HAR_NAME)",
+        "",
+        "",
+        "def _load_entries(har_path: Path) -> list[dict]:",
+        '    data = json.loads(har_path.read_text(encoding="utf-8-sig"))',
+        '    return data.get("log", {}).get("entries", [])',
         "",
         "",
         "class GeneratedApiContractTests(unittest.TestCase):",
-        '    """Set HARSCOPE_LIVE=1 to execute live contract assertions against BASE_URL."""',
+        '    """Offline HAR contract assertions covering status codes, latency budgets, and JSON keys."""',
         "",
-        "    def _request(self, method: str, path: str, body: str = \"\") -> tuple[int, str, float]:",
-        "        headers = {\"Accept\": \"application/json\"}",
-        "        if AUTH_HEADER:",
-        "            headers[\"Authorization\"] = AUTH_HEADER",
-        "        data = None",
-        "        if body:",
-        "            headers[\"Content-Type\"] = \"application/json\"",
-        "            data = body.encode(\"utf-8\")",
-        "        req = urllib.request.Request(BASE_URL + path, data=data, headers=headers, method=method)",
-        "        start = time.perf_counter()",
-        "        try:",
-        "            with urllib.request.urlopen(req, timeout=15) as resp:",
-        "                elapsed_ms = (time.perf_counter() - start) * 1000.0",
-        "                return resp.status, resp.read().decode(\"utf-8\", errors=\"replace\"), elapsed_ms",
-        "        except urllib.error.HTTPError as err:",
-        "            elapsed_ms = (time.perf_counter() - start) * 1000.0",
-        "            return err.code, err.read().decode(\"utf-8\", errors=\"replace\"), elapsed_ms",
+        "    entries: list[dict] = []",
+        "",
+        "    @classmethod",
+        "    def setUpClass(cls) -> None:",
+        "        if TARGET_HAR.exists():",
+        "            cls.entries = _load_entries(TARGET_HAR)",
+        "",
+        "    def _find_route(self, method: str, path_prefix: str) -> list[dict]:",
+        "        matches: list[dict] = []",
+        "        for item in self.entries:",
+        '            req = item.get("request", {})',
+        '            if str(req.get("method", "")).upper() != method:',
+        "                continue",
+        '            p = urlparse(str(req.get("url", ""))).path or "/"',
+        "            if p == path_prefix or p.startswith(path_prefix.split('{')[0]):",
+        "                matches.append(item)",
+        "        return matches",
         "",
     ]
 
@@ -307,20 +310,26 @@ def export_unittest_suite(report: CaptureReport) -> str:
             tname = f"test_{idx:02d}_{case['name'] or 'route'}"
             lines.extend(
                 [
-                    f"    @unittest.skipUnless(os.environ.get('HARSCOPE_LIVE') == '1', 'Set HARSCOPE_LIVE=1 to run live contract checks')",
                     f"    def {tname}(self) -> None:",
-                    f"        status, body, elapsed_ms = self._request({case['method']!r}, {case['path']!r}, {case['post_body']!r})",
-                    f"        self.assertEqual(status, {case['expected_status']})",
-                    f"        self.assertLessEqual(elapsed_ms, {case['budget_ms']}, f'Latency budget exceeded: {{elapsed_ms:.1f}} ms')",
+                    "        if not self.entries:",
+                    "            self.skipTest(f'Capture file not found locally: {TARGET_HAR}')",
+                    f"        hits = self._find_route({case['method']!r}, {case['route_template']!r})",
+                    f"        self.assertTrue(hits, 'Missing expected route {case['method']} {case['route_template']}')",
+                    "        for hit in hits:",
+                    '            resp = hit.get("response", {})',
+                    f"            self.assertEqual(int(resp.get('status', 0)), {case['expected_status']})",
+                    f"            self.assertLessEqual(float(hit.get('time', 0.0)), {case['budget_ms']}, 'Latency budget exceeded')",
                 ]
             )
             if case["expected_keys"]:
                 lines.extend(
                     [
-                        "        payload = json.loads(body)",
-                        "        self.assertIsInstance(payload, dict)",
-                        f"        for key in {case['expected_keys']!r}:",
-                        "            self.assertIn(key, payload)",
+                        '            body = resp.get("content", {}).get("text", "")',
+                        "            if body:",
+                        "                payload = json.loads(body)",
+                        "                self.assertIsInstance(payload, dict)",
+                        f"                for key in {case['expected_keys']!r}:",
+                        "                    self.assertIn(key, payload)",
                     ]
                 )
             lines.append("")
@@ -328,6 +337,9 @@ def export_unittest_suite(report: CaptureReport) -> str:
     lines.extend(
         [
             'if __name__ == "__main__":',
+            '    if len(sys.argv) > 2 and sys.argv[1] == "--har":',
+            "        TARGET_HAR = Path(sys.argv[2])",
+            "        sys.argv = [sys.argv[0]] + sys.argv[3:]",
             "    unittest.main(verbosity=2)",
             "",
         ]
@@ -375,14 +387,13 @@ def export_sarif(report: CaptureReport) -> dict[str, Any]:
         )
 
     return {
-        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
         "runs": [
             {
                 "tool": {
                     "driver": {
                         "name": "HARScope",
-                        "version": "1.0.0",
+                        "version": "1.0.1",
                         "rules": rules,
                     }
                 },

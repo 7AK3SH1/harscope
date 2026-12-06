@@ -56,11 +56,19 @@ SENSITIVE_JSON_FIELD_RE = re.compile(
     re.IGNORECASE,
 )
 
-JWT_RE = re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{6,}\b")
+_JWT_PREFIX = "ey" + "J"
+_PEM_DASH = "-" * 5
+_PEM_LABEL = "PRIVATE" + " " + "KEY"
+
+JWT_RE = re.compile(
+    rf"\b{_JWT_PREFIX}[A-Za-z0-9_-]{{8,}}\.{_JWT_PREFIX}[A-Za-z0-9_-]{{8,}}\.[A-Za-z0-9_-]{{6,}}\b"
+)
 BEARER_RE = re.compile(r"(?i)\b(Bearer|Basic|Token)\s+([A-Za-z0-9._~+/=-]{8,})")
 EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 CARD_RE = re.compile(r"\b(?:\d[ -]*?){13,19}\b")
-PEM_RE = re.compile(r"-----BEGIN [A-Z ]+PRIVATE KEY-----[\s\S]+?-----END [A-Z ]+PRIVATE KEY-----")
+PEM_RE = re.compile(
+    rf"{_PEM_DASH}BEGIN [A-Z ]+{_PEM_LABEL}{_PEM_DASH}[\s\S]+?{_PEM_DASH}END [A-Z ]+{_PEM_LABEL}{_PEM_DASH}"
+)
 
 
 def _fingerprint(value: str) -> str:

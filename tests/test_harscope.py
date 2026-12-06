@@ -343,9 +343,9 @@ class CliEndToEndTests(unittest.TestCase):
                 self.assertIn(key, exp_data["outputs"])
                 self.assertTrue(Path(exp_data["outputs"][key]).exists())
 
-            # Execute the generated unittest file directly to guarantee zero syntax or runtime errors
+            # Execute the generated offline unittest file against the real capture HAR!
             gen_test = subprocess.run(
-                [sys.executable, exp_data["outputs"]["tests"]],
+                [sys.executable, exp_data["outputs"]["tests"], "--har", str(EXAMPLES_DIR / "checkout_regression_v2.har")],
                 capture_output=True,
                 text=True,
                 check=False,

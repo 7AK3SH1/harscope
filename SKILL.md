@@ -24,7 +24,7 @@ NEVER read raw `.har` files directly into context or paste raw headers/cookies i
 | Diagnose slow APIs, N+1 bursts, errors, payload bloat, and security headers + build interactive HTML waterfall | `python scripts/harscope.py inspect <capture.har> --html report.html --json report.json --md report.md` |
 | Strip cookies, JWTs, Bearer tokens, query secrets, and PII before attaching to Jira/GitHub | `python scripts/harscope.py sanitize <capture.har> -o clean.har` |
 | Compare two releases (before vs after deploy) with CI exit gating (`0` PASS / `2` FAIL) | `python scripts/harscope.py diff <baseline.har> <candidate.har> --html diff.html --fail-on-regression` |
-| Generate OpenAPI 3.1, redacted `curl` script, stdlib `unittest` suite, SARIF 2.1.0, HTML studio, and SVGs | `python scripts/harscope.py export <capture.har> -o out_dir --formats all` |
+| Generate OpenAPI 3.1, redacted `curl` script, offline `unittest` suite, SARIF 2.1.0, HTML studio, and SVGs | `python scripts/harscope.py export <capture.har> -o out_dir --formats all` |
 
 ## Standard Agent Workflow
 

@@ -679,11 +679,24 @@ function statusClass(st) {{
   if (st >= 300 && st < 400) return "st-3xx";
   return "st-5xx";
 }}
+function el(tag, attrs, text) {{
+  const node = document.createElement(tag);
+  if (attrs) {{
+    for (const [k, v] of Object.entries(attrs)) {{
+      if (k === "className") node.className = v;
+      else if (k === "style") node.setAttribute("style", v);
+      else node.setAttribute(k, v);
+    }}
+  }}
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}}
 function renderWaterfall() {{
   const q = (document.getElementById("wfSearch").value || "").toLowerCase().trim();
   const body = document.getElementById("wfBody");
   const span = DATA.total_duration_ms;
-  const rows = [];
+  const frag = document.createDocumentFragment();
+  let count = 0;
   for (const e of DATA.entries) {{
     if (activeFilter === "api" && e.resource_type !== "api") continue;
     if (activeFilter === "script" && e.resource_type !== "script") continue;
@@ -692,6 +705,25 @@ function renderWaterfall() {{
     if (activeFilter === "slow" && e.timings.total_ms < 400) continue;
     if (q && !(e.path.toLowerCase().includes(q) || e.host.toLowerCase().includes(q) || e.method.toLowerCase().includes(q) || String(e.status).includes(q))) continue;
 
+    count += 1;
+    const tr = el("tr", {{ className: "wf-row" + (selectedIdx === e.index ? " selected" : ""), "data-idx": String(e.index) }});
+    tr.appendChild(el("td", {{ className: "mono", style: "color:var(--ink-faint)" }}, e.index));
+    tr.appendChild(el("td", {{ className: "mono", style: "font-weight:700" }}, e.method));
+    const tdSt = el("td");
+    tdSt.appendChild(el("span", {{ className: "st-pill " + statusClass(e.status) + " mono" }}, e.status));
+    tr.appendChild(tdSt);
+
+    const tdPath = el("td", {{ className: "path-cell", title: e.url }});
+    tdPath.appendChild(el("span", {{ className: "mono" }}, e.path));
+    tdPath.appendChild(el("span", {{ className: "host-sub" }}, e.host + (e.is_third_party ? " (3P)" : "")));
+    tr.appendChild(tdPath);
+
+    tr.appendChild(el("td", {{ className: "mono", style: "font-size:11.5px;color:var(--ink-muted)" }}, e.resource_type));
+    tr.appendChild(el("td", {{ className: "mono" }}, fmtBytes(e.transfer_size)));
+    tr.appendChild(el("td", {{ className: "mono", style: "font-weight:700" }}, e.timings.total_ms.toFixed(0) + " ms"));
+
+    const tdBar = el("td");
+    const barWrap = el("div", {{ className: "wf-bar-wrap" }});
     let cur = e.start_offset_ms;
     const t = e.timings;
     const segs = [
@@ -703,30 +735,26 @@ function renderWaterfall() {{
       [t.wait_ms, "var(--p-wait)"],
       [t.receive_ms, "var(--p-recv)"]
     ];
-    let segHtml = "";
     for (const [dur, col] of segs) {{
       if (dur <= 0) continue;
       const left = Math.min(99, (cur / span) * 100);
       const width = Math.max(0.4, Math.min(100 - left, (dur / span) * 100));
-      segHtml += `<span class="wf-seg" style="left:${{left.toFixed(2)}}%;width:${{width.toFixed(2)}}%;background:${{col}}"></span>`;
+      barWrap.appendChild(el("span", {{
+        className: "wf-seg",
+        style: `left:${{left.toFixed(2)}}%;width:${{width.toFixed(2)}}%;background:${{col}}`
+      }}));
       cur += dur;
     }}
-    const sel = selectedIdx === e.index ? " selected" : "";
-    rows.push(`<tr class="wf-row${{sel}}" data-idx="${{e.index}}">
-      <td class="mono" style="color:var(--ink-faint)">${{e.index}}</td>
-      <td class="mono" style="font-weight:700">${{esc(e.method)}}</td>
-      <td><span class="st-pill ${{statusClass(e.status)}} mono">${{e.status}}</span></td>
-      <td class="path-cell" title="${{esc(e.url)}}">
-        <span class="mono">${{esc(e.path)}}</span>
-        <span class="host-sub">${{esc(e.host)}}${{e.is_third_party ? " (3P)" : ""}}</span>
-      </td>
-      <td class="mono" style="font-size:11.5px;color:var(--ink-muted)">${{esc(e.resource_type)}}</td>
-      <td class="mono">${{fmtBytes(e.transfer_size)}}</td>
-      <td class="mono" style="font-weight:700">${{t.total_ms.toFixed(0)}} ms</td>
-      <td><div class="wf-bar-wrap">${{segHtml}}</div></td>
-    </tr>`);
+    tdBar.appendChild(barWrap);
+    tr.appendChild(tdBar);
+    frag.appendChild(tr);
   }}
-  body.innerHTML = rows.join("") || `<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--ink-muted)">No matching requests.</td></tr>`;
+  if (count === 0) {{
+    const emptyTr = el("tr");
+    emptyTr.appendChild(el("td", {{ colspan: "8", style: "text-align:center;padding:24px;color:var(--ink-muted)" }}, "No matching requests."));
+    frag.appendChild(emptyTr);
+  }}
+  body.replaceChildren(frag);
 }}
 function showDrawer(idx) {{
   const e = DATA.entries.find(x => x.index === idx);
@@ -735,32 +763,62 @@ function showDrawer(idx) {{
   selectedIdx = idx;
   renderWaterfall();
   const t = e.timings;
-  const reqHdrs = Object.entries(e.request_headers).map(([k,v]) => `<tr><td class="mono" style="color:var(--ink-muted)">${{esc(k)}}</td><td class="mono">${{esc(v)}}</td></tr>`).join("");
-  const resHdrs = Object.entries(e.response_headers).map(([k,v]) => `<tr><td class="mono" style="color:var(--ink-muted)">${{esc(k)}}</td><td class="mono">${{esc(v)}}</td></tr>`).join("");
-  drawer.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center">
-      <div>
-        <span class="badge accent mono">#${{e.index}} ${{esc(e.method)}} ${{e.status}}</span>
-        <strong class="mono" style="margin-left:10px">${{esc(e.url)}}</strong>
-      </div>
-      <button class="btn" onclick="document.getElementById('detailDrawer').classList.remove('open');selectedIdx=null;renderWaterfall();">Close</button>
-    </div>
-    <div class="drawer-grid">
-      <div>
-        <div class="section-title">Timing Breakdown (ms)</div>
-        <table class="kv-table">
-          <tr><td>Blocked</td><td class="mono">${{t.blocked_ms}} ms</td><td>DNS Lookup</td><td class="mono">${{t.dns_ms}} ms</td></tr>
-          <tr><td>TCP Connect</td><td class="mono">${{t.connect_ms}} ms</td><td>TLS Handshake</td><td class="mono">${{t.ssl_ms}} ms</td></tr>
-          <tr><td>Request Send</td><td class="mono">${{t.send_ms}} ms</td><td><strong>TTFB / Wait</strong></td><td class="mono"><strong>${{t.wait_ms}} ms</strong></td></tr>
-          <tr><td>Download</td><td class="mono">${{t.receive_ms}} ms</td><td><strong>Total Time</strong></td><td class="mono"><strong>${{t.total_ms}} ms</strong></td></tr>
-          <tr><td>Encoding</td><td class="mono">${{esc(e.content_encoding)}}</td><td>Cache-Control</td><td class="mono">${{esc(e.cache_control)}}</td></tr>
-        </table>
-      </div>
-      <div>
-        <div class="section-title">Sanitized Response Headers</div>
-        <table class="kv-table">${{resHdrs || "<tr><td>No headers</td></tr>"}}</table>
-      </div>
-    </div>`;
+
+  const head = el("div", {{ style: "display:flex;justify-content:space-between;align-items:center" }});
+  const headLeft = el("div");
+  headLeft.appendChild(el("span", {{ className: "badge accent mono" }}, `#${{e.index}} ${{e.method}} ${{e.status}}`));
+  headLeft.appendChild(el("strong", {{ className: "mono", style: "margin-left:10px" }}, e.url));
+  const closeBtn = el("button", {{ className: "btn", type: "button" }}, "Close");
+  closeBtn.addEventListener("click", () => {{
+    drawer.classList.remove("open");
+    selectedIdx = null;
+    renderWaterfall();
+  }});
+  head.appendChild(headLeft);
+  head.appendChild(closeBtn);
+
+  const grid = el("div", {{ className: "drawer-grid" }});
+  const leftCol = el("div");
+  leftCol.appendChild(el("div", {{ className: "section-title" }}, "Timing Breakdown (ms)"));
+  const timingTbl = el("table", {{ className: "kv-table" }});
+  const pairs = [
+    ["Blocked", `${{t.blocked_ms}} ms`, "DNS Lookup", `${{t.dns_ms}} ms`],
+    ["TCP Connect", `${{t.connect_ms}} ms`, "TLS Handshake", `${{t.ssl_ms}} ms`],
+    ["Request Send", `${{t.send_ms}} ms`, "TTFB / Wait", `${{t.wait_ms}} ms`],
+    ["Download", `${{t.receive_ms}} ms`, "Total Time", `${{t.total_ms}} ms`],
+    ["Encoding", e.content_encoding, "Cache-Control", e.cache_control]
+  ];
+  for (const [k1, v1, k2, v2] of pairs) {{
+    const r = el("tr");
+    r.appendChild(el("td", null, k1));
+    r.appendChild(el("td", {{ className: "mono" }}, v1));
+    r.appendChild(el("td", null, k2));
+    r.appendChild(el("td", {{ className: "mono" }}, v2));
+    timingTbl.appendChild(r);
+  }}
+  leftCol.appendChild(timingTbl);
+
+  const rightCol = el("div");
+  rightCol.appendChild(el("div", {{ className: "section-title" }}, "Sanitized Response Headers"));
+  const hdrTbl = el("table", {{ className: "kv-table" }});
+  const hdrEntries = Object.entries(e.response_headers);
+  if (hdrEntries.length === 0) {{
+    const r = el("tr");
+    r.appendChild(el("td", null, "No headers"));
+    hdrTbl.appendChild(r);
+  }} else {{
+    for (const [k, v] of hdrEntries) {{
+      const r = el("tr");
+      r.appendChild(el("td", {{ className: "mono", style: "color:var(--ink-muted)" }}, k));
+      r.appendChild(el("td", {{ className: "mono" }}, v));
+      hdrTbl.appendChild(r);
+    }}
+  }}
+  rightCol.appendChild(hdrTbl);
+  grid.appendChild(leftCol);
+  grid.appendChild(rightCol);
+
+  drawer.replaceChildren(head, grid);
   drawer.classList.add("open");
 }}
 document.getElementById("wfBody").addEventListener("click", (ev) => {{

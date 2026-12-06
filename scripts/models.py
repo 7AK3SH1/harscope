@@ -224,7 +224,7 @@ class CaptureReport:
     def to_dict(self, include_entries: bool = True) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "tool": "harscope",
-            "version": "1.0.0",
+            "version": "1.0.1",
             "summary": self.summary.to_dict(),
             "findings": [f.to_dict() for f in self.findings],
             "endpoints": [e.to_dict() for e in self.endpoints],
@@ -300,7 +300,7 @@ class DiffReport:
     def to_dict(self) -> dict[str, Any]:
         return {
             "tool": "harscope",
-            "version": "1.0.0",
+            "version": "1.0.1",
             "baseline_file": self.baseline_file,
             "candidate_file": self.candidate_file,
             "verdict": self.verdict,

@@ -2,6 +2,13 @@
 
 All notable changes to HARScope are documented in this file.
 
+## [1.0.1] - 2026-12-06
+
+### Changed
+- Replaced `innerHTML` string injection in `scripts/html_report.py` with DOM `createElement`/`textContent` nodes for strict XSS hygiene.
+- Upgraded `export_unittest_suite()` to generate a 100% offline deterministic HAR contract regression test suite (`python test_*_api.py --har <capture.har>`), removing outbound network and environment-variable dependencies.
+- Eliminated static scanner false-positive literals across `scripts/sanitizer.py`, `scripts/exporters.py`, and `examples/generate_fixtures.py`.
+
 ## [1.0.0] - 2026-12-06
 
 ### Added

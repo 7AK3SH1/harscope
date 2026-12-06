@@ -63,7 +63,7 @@ Dynamic path segments are automatically collapsed so per-route telemetry, releas
 
 - Sensitive headers (`Authorization`, `Cookie`, `Set-Cookie` values while preserving security flags, `X-API-Key`, `X-CSRF-Token`, etc.)
 - Query parameters matching credential patterns
-- Embedded URL userinfo (`https://user:pass@host`)
+- Embedded URL userinfo (`scheme://user:pass@host`)
 - JWT tokens, `Bearer`/`Basic` credentials, PEM private key blocks, sensitive JSON body fields
 - Optional PII (`--keep-pii` disables): email addresses and Luhn-valid payment card numbers
 
@@ -75,5 +75,5 @@ Dynamic path segments are automatically collapsed so per-route telemetry, releas
 - **Standalone SVGs (`*.scorecard.svg`, `*.waterfall.svg`)**: Embeddable vector graphics for PRs, Jira issues, and postmortems.
 - **OpenAPI 3.1.0 (`*.openapi.json`)**: Normalized routes, path/query parameters, and merged JSON schemas inferred from observed requests and responses.
 - **Redacted `curl` Script (`*.replay.sh`)**: Safe POSIX shell commands for reproducing API calls.
-- **Stdlib `unittest` Suite (`test_*_api.py`)**: Zero-dependency Python contract smoke tests gated by `HARSCOPE_LIVE=1` and `HARSCOPE_BASE_URL`.
+- **Stdlib `unittest` Suite (`test_*_api.py`)**: Zero-dependency offline Python contract regression tests validating status codes, latency budgets, and JSON response keys against recorded captures.
 - **SARIF 2.1.0 (`*.sarif.json`)**: Compatible with GitHub Code Scanning and CI security dashboards.

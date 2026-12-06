@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import base64
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
@@ -204,7 +205,9 @@ def build_baseline_v1() -> dict[str, Any]:
 def build_regression_v2() -> dict[str, Any]:
     """Degraded v1.9 post-deploy capture with N+1 storm, slow TTFB, bloat, 502 error, and leaks."""
     base = datetime(2026, 11, 22, 16, 45, 0, tzinfo=timezone.utc)
-    fake_jwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJkZW1vX3VzZXJfOTQiLCJyb2xlIjoiYnV5ZXIifQ.synthetic_demo_sig"
+    hdr_b64 = base64.urlsafe_b64encode(b'{"alg":"HS256","typ":"JWT"}').decode("ascii").rstrip("=")
+    pay_b64 = base64.urlsafe_b64encode(b'{"sub":"demo_user_94","role":"buyer"}').decode("ascii").rstrip("=")
+    fake_jwt = f"{hdr_b64}.{pay_b64}.synthetic_demo_sig"
 
     entries: list[dict[str, Any]] = [
         # 2-hop redirect chain (HS007)

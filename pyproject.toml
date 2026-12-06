@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "harscope"
-version = "1.0.0"
+version = "1.0.1"
 description = "Offline HAR 1.2 Network Waterfall Debugger, Secret Sanitizer, Release Regression Differ & API Trace Studio."
 readme = "README.md"
 license = { text = "Apache-2.0" }
